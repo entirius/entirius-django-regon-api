@@ -14,7 +14,7 @@ REGON database (BIR).
   (`wl-api.mf.gov.pl`, through `entirius-py-gov-rejestr-wl-sdk`).
 - Looks up a NIP in the REGON database (BIR, `api.stat.gov.pl`) over SOAP from Python code; BIR covers every NIP,
   sole traders included.
-- Caches the answers of the Python lookups in the Django cache; keeps no database state (no models, no migrations).
+- Caches the answers of the lookups in the Django cache; keeps no database state (no models, no migrations).
 - Ships the `search_by_nip` and `search_by_regon` management commands for probing the VAT registry from the shell.
 
 ## Installation
@@ -37,7 +37,9 @@ urlpatterns = [
 ]
 ```
 
-Endpoints mount under `{API_BASE_URL}/regon/<version>/` (`nip/<nip>/`, `regon/<regon>/`).
+Endpoints mount under `{API_BASE_URL}/regon/<version>/` (`nip/<nip>/`, `regon/<regon>/`). They check the identifier
+(NIP 10 digits, REGON 9 or 14; spaces and dashes are removed), are throttled per client address (scope
+`regon_lookup_ip`, default `30/hour`; the address as `django_utils.api.client_ip.get_client_ip` resolves it) and answer repeated identifiers from the Django cache.
 
 Every setting is optional and defaults to the registries' public test environments: `BIR_API_KEY`,
 `BIR_SERVICE_URL`, `BIR_WSDL_URL`, `BIR_VERSIONS`, `GOV_REJESTR_WL_USE_PROD_ENVIRONMENT`, cache prefix and timeouts;

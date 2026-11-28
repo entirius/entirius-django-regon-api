@@ -7,10 +7,11 @@ import logging
 from django_utils.api.decorators import api_view, parse_parameters, require_http_method
 from django_utils.api.exceptions import BadRequest
 from django_utils.api.responses import Response
-from gov_rejestr_wl_sdk.services.client import GovRejestrWL
 
 from django_regon_api.dto.regon_params import RegonParams
-from django_regon_api.settings import GOV_REJESTR_WL_USE_PROD_ENVIRONMENT
+from django_regon_api.identifiers import NIP, REGON, IdentifierRule, validated_identifier
+from django_regon_api.output import search_gov_registry
+from django_regon_api.throttling import RegonLookupThrottle, throttled
 
 logger = logging.getLogger("debug")
 
@@ -18,28 +19,24 @@ logger = logging.getLogger("debug")
 @api_view
 @parse_parameters(RegonParams.Schema())
 @require_http_method("GET")
-def search_by_nip(request, params: RegonParams, nip, *args, **kwargs):
-    # NIP
-    exception_code = 5001
-    try:
-        client = GovRejestrWL(use_prod_environment=GOV_REJESTR_WL_USE_PROD_ENVIRONMENT)
-        result = client.search_by_nip(nip, return_transformed=not params.raw_gus_data)
-        return Response(result)
-    except Exception as e:
-        logger.exception(e, extra={"code": exception_code})
-        raise BadRequest("No data found", exception_code) from e
+@validated_identifier("nip", NIP)
+@throttled(RegonLookupThrottle)
+def search_by_nip(request, params: RegonParams, nip: str, *args, **kwargs) -> Response:
+    return _search(NIP, nip, raw=bool(params.raw_gus_data))
 
 
 @api_view
 @parse_parameters(RegonParams.Schema())
 @require_http_method("GET")
-def search_by_regon(request, params: RegonParams, regon, *args, **kwargs):
-    # REGON
-    exception_code = 5003
+@validated_identifier("regon", REGON)
+@throttled(RegonLookupThrottle)
+def search_by_regon(request, params: RegonParams, regon: str, *args, **kwargs) -> Response:
+    return _search(REGON, regon, raw=bool(params.raw_gus_data))
+
+
+def _search(rule: IdentifierRule, number: str, raw: bool) -> Response:
     try:
-        client = GovRejestrWL(use_prod_environment=GOV_REJESTR_WL_USE_PROD_ENVIRONMENT)
-        result = client.search_by_regon(regon, return_transformed=not params.raw_gus_data)
-        return Response(result)
+        return Response(search_gov_registry(rule.name.lower(), number, raw=raw))
     except Exception as e:
-        logger.exception(e, extra={"code": exception_code})
-        raise BadRequest("No data found", exception_code) from e
+        logger.exception(e, extra={"code": rule.exception_code})
+        raise BadRequest("No data found", rule.exception_code) from e
