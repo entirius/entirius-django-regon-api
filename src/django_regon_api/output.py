@@ -18,6 +18,31 @@ def get_cache_key(nip: str, prefix: str = None) -> str:
     return f"{prefix}:{nip}"
 
 
+# Cache prefixes of the VAT registry lookups; "nip" is the key get_nip_from_gov has always used.
+_GOV_CACHE_PREFIXES = {"nip": "django_regon_api_gus_gov", "regon": "django_regon_api_gus_gov_regon"}
+
+
+# used by
+# django_regon_api.views.api.gov, get_nip_from_gov
+def search_gov_registry(kind: str, number: str, raw: bool = False) -> dict[str, Any]:
+    """
+    Look up ``number`` in the VAT registry (wl-api.mf.gov.pl) by ``kind`` ("nip" or "regon"), through the cache.
+
+    :param raw: the registry's own ``subject`` instead of the transformed shape; cached under its own key.
+    :raises Exception: whatever the SDK raises when the registry has no data or does not answer.
+    """
+    cache_key = get_cache_key(number, _GOV_CACHE_PREFIXES[kind] + ("_raw" if raw else ""))
+    if cached_data := cache.get(cache_key):
+        return cached_data
+
+    client = GovRejestrWL(use_prod_environment=GOV_REJESTR_WL_USE_PROD_ENVIRONMENT)
+    search = client.search_by_nip if kind == "nip" else client.search_by_regon
+    result = search(number, return_transformed=not raw)
+
+    cache.set(cache_key, result, settings.GET_GOV_DATA_CACHE_TIMEOUT)
+    return result
+
+
 # used by
 # django_vat_validator
 def get_nip_from_gov(nip: str) -> tuple[Any, dict[str, Any] | None]:
@@ -34,16 +59,7 @@ def get_nip_from_gov(nip: str) -> tuple[Any, dict[str, Any] | None]:
     if len(nip) > 2 and nip[:2].isalpha():
         nip = nip[2:]
     try:
-        cache_key = get_cache_key(nip, "django_regon_api_gus_gov")
-        cached_data = cache.get(cache_key)
-        if cached_data:
-            return True, cached_data
-
-        client = GovRejestrWL(use_prod_environment=GOV_REJESTR_WL_USE_PROD_ENVIRONMENT)
-        result = client.search_by_nip(nip, return_transformed=True)
-
-        cache.set(cache_key, result, settings.GET_GOV_DATA_CACHE_TIMEOUT)
-        return True, result
+        return True, search_gov_registry("nip", nip)
     except Exception as e:
         logger.exception(e)
         return False, None
