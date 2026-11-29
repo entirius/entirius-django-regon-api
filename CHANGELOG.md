@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The app is listed in the module registry: its AppConfig sets `is_volkanos = True`, so django-munin's
+  `GET /api/munin/v2/` reports it under the key `regon_api`. Before, the registry left it out although it was
+  installed. Its label there and in the Django admin is "Company Registry Lookup" (was "Django_Regon_Api").
 - The lookup routes `nip/<nip>/` and `regon/<regon>/` check the identifier first: spaces and dashes are removed, then a
   NIP must have 10 digits and a REGON 9 or 14. Anything else answers 400 (`data` "Invalid NIP" / "Invalid REGON",
   codes 5001 / 5003) without a registry call. A NIP or REGON written with spaces or dashes is now looked up.

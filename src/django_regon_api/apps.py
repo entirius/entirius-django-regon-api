@@ -8,3 +8,5 @@ from django.apps import AppConfig
 class DjangoRegonApiConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "django_regon_api"
+    verbose_name = "Company Registry Lookup"
+    is_volkanos = True
